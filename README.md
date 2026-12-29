@@ -9,10 +9,10 @@ Central de chamados. Clientes abrem chamados, uma IA faz a triagem (categoria e 
 ## Pré-requisitos
 
 - Linux, macOS ou WSL
-- Node.js 22.13 ou superior
+- Node.js 22.13 ou superior na linha 22, 24, ou 26 em diante. As linhas 23 e 25 ficam de fora: o dependency-cruiser e o Vitest não as suportam.
 - Docker com `docker compose`
 
-## Como subir
+## Como rodar
 
 Na raiz do projeto:
 
@@ -26,8 +26,10 @@ Pode rodar de novo quando quiser: ele reinicia os processos desta cópia e mant�
 
 ```bash
 npm run down              # derruba esta cópia e mantém banco e anexos
-npm run down -- --dados   # derruba e apaga banco e anexos desta cópia
+npm run down -- --dados   # derruba e apaga os dados desta cópia
 ```
+
+O `--dados` não tem volta. Ele apaga o banco, os anexos, os logs, as portas gravadas e o segredo JWT da cópia. A próxima subida recria a seed e gera outro segredo, então quem estava logado precisa entrar de novo.
 
 ### Várias cópias ao mesmo tempo
 
@@ -50,7 +52,7 @@ O estado de cada cópia fica em `.balcao/`, que o Git ignora. Não apague essa p
 
 ## IA
 
-Por padrão a API usa o modo fake, que classifica os chamados por palavras-chave e não precisa de chave nenhuma. Para usar a OpenAI, suba com `AI_MODE=openai OPENAI_API_KEY=<chave> npm run up`.
+Por padrão a API usa o modo fake, que classifica os chamados por palavras-chave e não precisa de chave nenhuma. Para usar a OpenAI, suba com `AI_MODE=openai OPENAI_API_KEY=<chave> npm run up`. Isso vale só para aquela subida e não fica gravado: um `npm run up` seguinte sem as variáveis volta ao modo fake.
 
 ## Testes
 
@@ -79,6 +81,8 @@ cd blackbox && npm ci && API_URL=<API> npm test
 ```bash
 npm run test:ambiente
 ```
+
+A suíte leva de 80 a 90 segundos e pode ocupar cerca de 4 GB da pasta temporária do sistema, porque cada cópia instala as próprias dependências. Se faltar espaço, ela falha com `ENOSPC`.
 
 ## Gates
 
@@ -119,7 +123,29 @@ git apply -R scripts/exemplos-gates/G11.patch
 
 O hook em `.githooks/pre-commit` roda tipo e lint antes de cada commit e o bloqueia se falharem. Ele verifica os arquivos como estão no disco, não só o que foi para o stage.
 
+Depois de mudar a configuração de um gate, confira com o kit se as regras ainda barram. Ele exige o `git status` limpo, planta uma violação por vez e desfaz tudo:
+
+```bash
+bash kit-gates/verificar.sh . "npm run gates"      # todas as violações do kit
+bash kit-gates/verificar.sh . "npm run gates" G4   # só as de uma regra
+```
+
+O kit cobre de G1 a G10; para a G11 e a G12, use os exemplos acima.
+
 Limites conhecidos: a G4 não vê um repository repassado por outro módulo, por isso `api/src/composition.ts` só deve exportar services. A G10 não acusa um tipo exportado que faz parte da assinatura de uma função em uso.
+
+## Decisões
+
+**Isolamento das cópias.** Cada worktree tem uma identidade derivada do caminho da pasta. Dela saem o nome do projeto no Docker, com um Postgres e um volume só da cópia, e o ponto de partida para procurar portas livres. As portas da API e do front ficam gravadas e são reaproveitadas enquanto estiverem livres; a do banco é escolhida pelo Docker. Anexos, logs, estado e segredo JWT ficam em `.balcao/`. Cada processo leva uma marca da cópia, e o `down` só encerra o que consegue comprovar que é dela.
+
+**Correção das violações.** As regras vieram primeiro, e o código foi corrigido até passar, sem supressões e sem mudar a API:
+
+- **Camadas:** as rotas deixaram de acessar o banco e chamam services, ligados aos repositories em `api/src/composition.ts`. Os erros de negócio foram para `api/src/domain/errors.ts`, e os services não conhecem mais o Express. O worker passou a usar o repository.
+- **Configuração:** variáveis de ambiente e endereços padrão ficam só em `api/src/config/env.ts` e `web/src/config/env.ts`.
+- **Front:** declara os próprios tipos em vez de importar os da API.
+- **Tipos e código morto:** `any` virou tipo real, e saíram o arquivo, os exports e as dependências sem uso.
+
+**Documentação para agentes.** O `CLAUDE.md` antigo citava pastas e comandos que não existiam e mandava usar `any`. Agora ele só aponta para o [AGENTS.md](AGENTS.md), um índice de até 60 linhas. O detalhe fica neste README, e os erros dos agentes, com o que mudou por causa deles, no [registro de incidentes](docs/incidentes.md).
 
 ## Problemas comuns
 
