@@ -8,50 +8,37 @@ Central de chamados. Clientes abrem chamados, uma IA faz a triagem (categoria e 
 
 ## Pré-requisitos
 
-- Node.js 22 ou superior
+- Linux, macOS ou WSL
+- Node.js 22.13 ou superior
 - Docker com `docker compose`
 
 ## Como subir
 
-Siga os passos na ordem. Cada parte roda em um terminal separado.
-
-**1.** Na raiz do projeto, suba o banco (Postgres 16 na porta 5432, banco `balcao`, usuário e senha `balcao`):
+Na raiz do projeto:
 
 ```bash
-docker compose up -d
+npm run up
 ```
 
-**2.** Instale as dependências da API e crie o `.env`:
+O comando instala as dependências, sobe o banco, aplica as migrations e a seed e inicia a API, o front e o worker. No fim, ele informa os endereços, o banco, a pasta de anexos e a dos logs. Abra o endereço do front.
+
+Pode rodar de novo quando quiser: ele reinicia os processos desta cópia e mantém os dados. Faça isso depois de mudar a API ou o worker; o front se atualiza sozinho.
 
 ```bash
-cd api && npm install && cp .env.example .env
+npm run down              # derruba esta cópia e mantém banco e anexos
+npm run down -- --dados   # derruba e apaga banco e anexos desta cópia
 ```
 
-**3.** Ainda dentro de `api/`, rode as migrations e a seed:
+### Várias cópias ao mesmo tempo
+
+Cada worktree tem as suas portas, o seu banco, os seus anexos e o seu worker:
 
 ```bash
-npx prisma migrate deploy && npm run seed
+git worktree add ../outra-copia
+cd ../outra-copia && npm run up
 ```
 
-**4.** Ainda dentro de `api/`, suba a API (porta 4000):
-
-```bash
-npm run dev
-```
-
-**5.** Em outro terminal, a partir da raiz, suba o worker de triagem:
-
-```bash
-cd api && npm run worker
-```
-
-**6.** Em outro terminal, a partir da raiz, suba o front (porta 5173):
-
-```bash
-cd web && npm install && npm run dev
-```
-
-Abra http://localhost:5173.
+O estado de cada cópia fica em `.balcao/`, que o Git ignora. Não apague essa pasta com a cópia no ar. Antes de mover ou remover uma worktree, rode `npm run down -- --dados` nela; senão, o banco fica órfão no Docker.
 
 ## Contas da seed
 
@@ -63,7 +50,7 @@ Abra http://localhost:5173.
 
 ## IA
 
-Por padrão a API usa o modo fake (`AI_MODE=fake` no `.env`), que classifica os chamados por palavras-chave e não precisa de chave nenhuma. Para usar a OpenAI, coloque `AI_MODE=openai` e preencha `OPENAI_API_KEY`.
+Por padrão a API usa o modo fake, que classifica os chamados por palavras-chave e não precisa de chave nenhuma. Para usar a OpenAI, suba com `AI_MODE=openai OPENAI_API_KEY=<chave> npm run up`.
 
 ## Testes
 
@@ -73,27 +60,31 @@ Por padrão a API usa o modo fake (`AI_MODE=fake` no `.env`), que classifica os 
 npm test
 ```
 
-**Integração**, dentro de `api/`. Eles usam um banco separado, `balcao_test`, que precisa ser criado e migrado na mão antes da primeira vez. Com o banco do passo 1 no ar, a partir da raiz:
+**Integração**, dentro de `api/`, com a cópia no ar. Eles usam um banco separado, `balcao_test`. Troque `<porta>` pela porta do banco informada na subida:
 
 ```bash
-docker compose exec db psql -U balcao -c "CREATE DATABASE balcao_test"
-cd api
-DATABASE_URL=postgresql://balcao:balcao@localhost:5432/balcao_test npx prisma migrate deploy
+export DATABASE_URL_TEST=postgresql://balcao:balcao@127.0.0.1:<porta>/balcao_test
+DATABASE_URL=$DATABASE_URL_TEST npx prisma migrate deploy
 npm run test:integration
 ```
 
-**Caixa-preta**, com a API e o worker no ar (passos 4 e 5), a partir da raiz:
+**Caixa-preta**, com a cópia no ar. Troque `<API>` pelo endereço da API informado na subida:
 
 ```bash
-cd blackbox && npm install && npm test
+cd blackbox && npm ci && API_URL=<API> npm test
+```
+
+**Ambiente**, na raiz. Sobe e derruba cópias temporárias para testar isolamento, concorrência e recuperação:
+
+```bash
+npm run test:ambiente
 ```
 
 ## Problemas comuns
 
-- **Porta 4000 ocupada**: tem outra API rodando. Descubra o processo com `lsof -i :4000` e mate com `kill -9 <pid>`.
-- **Porta 5173 ocupada**: o Vite não troca de porta sozinho. Mate o processo que está nela, do mesmo jeito.
-- **Porta 5432 ocupada**: provavelmente tem um Postgres instalado na máquina. Pare ele (`sudo service postgresql stop`) antes do passo 1.
-- **A seed falha com "Unique constraint failed"**: a seed já rodou nesse banco. Para começar do zero, rode `docker compose down -v` e volte ao passo 1.
-- **Chamado fica "Em triagem" para sempre**: o worker não está rodando. Veja o passo 5.
-- **Erro de CORS no navegador**: abra o front em `http://localhost:5173`, e não em `127.0.0.1`.
-- **Os anexos sumiram**: eles ficam em `/tmp/balcao/uploads`, que é apagado quando a máquina reinicia.
+- **A subida falhou**: a mensagem mostra o fim do log. Os logs completos ficam em `.balcao/logs/`.
+- **Chamado fica "Em triagem" para sempre**: o worker caiu. Veja `.balcao/logs/worker.log` e rode `npm run up`.
+- **Erro de CORS no navegador**: abra o front pelo endereço informado, com `localhost`, e não `127.0.0.1`.
+- **"Já existe um `npm run up` ou `npm run down` em andamento"**: espere o outro terminar. Se ele morreu, basta rodar de novo.
+- **Processos que "o estado não explica"**: `.balcao/instance.json` foi apagado ou estragado. O comando lista os processos e mostra como encerrá-los.
+- **Voltar o banco ao começo**: `npm run down -- --dados` e `npm run up`.

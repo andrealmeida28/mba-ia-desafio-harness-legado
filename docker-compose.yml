@@ -1,3 +1,5 @@
+# Use `npm run up` e `npm run down`: eles definem o nome do projeto e o caminho
+# desta cópia. A porta do banco no host é escolhida pelo Docker.
 services:
   db:
     image: postgres:16
@@ -6,9 +8,19 @@ services:
       POSTGRES_PASSWORD: balcao
       POSTGRES_DB: balcao
     ports:
-      - "5432:5432"
+      - "127.0.0.1::5432"
+    labels:
+      balcao.caminho: "${BALCAO_CAMINHO:-}"
+    healthcheck:
+      # -h evita o falso positivo do servidor temporário que a imagem usa ao inicializar
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U balcao -d balcao"]
+      interval: 1s
+      timeout: 3s
+      retries: 90
     volumes:
       - pgdata:/var/lib/postgresql/data
 
 volumes:
   pgdata:
+    labels:
+      balcao.caminho: "${BALCAO_CAMINHO:-}"
