@@ -22,6 +22,15 @@ npm run up
 
 O comando instala as dependências, ativa o hook de pre-commit, sobe o banco, aplica as migrations e a seed e inicia a API, o front e o worker. No fim, ele informa os endereços, o banco, a pasta de anexos e a dos logs. Abra o endereço do front.
 
+O endereço da API é a URL-base. O endpoint de health fica em `/api/health`:
+
+```text
+API:    http://localhost:<porta>
+Health: http://localhost:<porta>/api/health
+```
+
+Para ativar o hook, o comando grava `core.hooksPath=.githooks` na configuração Git local do repositório, na primeira execução ou sempre que o valor for outro. É isso que faz o Git executar o `.githooks/pre-commit`. Se o valor já estiver correto, nada é alterado. A configuração vale para todas as worktrees do repositório e não modifica arquivos versionados.
+
 Pode rodar de novo quando quiser: ele reinicia os processos desta cópia e mantém os dados. Faça isso depois de mudar a API ou o worker; o front se atualiza sozinho.
 
 ```bash
