@@ -40,7 +40,9 @@ test('endereços, banco e anexos são diferentes', () => {
 test('cada front conversa com a API da sua cópia', async () => {
   for (const [eu, outra] of [[a, b], [b, a]]) {
     const cliente = await (await fetch(`${eu.web}/src/api/client.ts`)).text()
-    assert.ok(cliente.includes(eu.api) && !cliente.includes(outra.api))
+    assert.ok(cliente.includes('/src/config/env.ts'))
+    const config = await (await fetch(`${eu.web}/src/config/env.ts`)).text()
+    assert.ok(config.includes(eu.api) && !config.includes(outra.api))
     const pre = await fetch(`${eu.api}/api/auth/login`, { method: 'OPTIONS', headers: { Origin: eu.web, 'Access-Control-Request-Method': 'POST' } })
     assert.equal(pre.headers.get('access-control-allow-origin'), eu.web)
   }

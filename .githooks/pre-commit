@@ -1,0 +1,10 @@
+#!/bin/sh
+# Roda tipo (G1) e lint (G2, G5, G6, G11) antes de cada commit. Quem ativa é o `npm run up`.
+# Verifica os arquivos como estão no disco, inclusive o que ficou fora do commit.
+cd "$(git rev-parse --show-toplevel)" || exit 1
+
+if ! node scripts/gates.mjs tipos lint; then
+  echo >&2
+  echo "Commit bloqueado: corrija as violações acima. Para ver todas as regras: npm run gates" >&2
+  exit 1
+fi

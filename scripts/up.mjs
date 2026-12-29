@@ -67,9 +67,30 @@ async function instalar(pastaProjeto) {
   const hash = crypto.createHash('sha256').update(lockfile).digest('hex')
   const selo = path.join(pastaProjeto, 'node_modules', '.balcao-lock')
   if (fs.existsSync(selo) && fs.readFileSync(selo, 'utf8') === hash) return
-  etapa(`instalando dependências de ${path.basename(pastaProjeto)}/`)
+  etapa(`instalando dependências ${pastaProjeto === raiz ? 'dos gates' : `de ${path.basename(pastaProjeto)}/`}`)
   await inst.executar('npm', ['ci', '--include=dev', '--no-audit', '--no-fund'], { cwd: pastaProjeto })
   fs.writeFileSync(selo, hash)
+}
+
+/** Aponta o Git para .githooks/. A configuração é do repositório e vale para todas as worktrees. */
+async function ativarHook() {
+  const git = (...args) => inst.executar('git', args)
+  const dentroDoGit = await git('rev-parse', '--git-dir').then(() => true, () => false)
+  if (!dentroDoGit) return console.log('  Esta pasta não é um repositório Git; o hook de pre-commit não foi ativado.')
+  for (let tentativa = 1; ; tentativa++) {
+    // caminho relativo: cada worktree usa o hook da própria cópia
+    const atual = await git('config', '--local', '--get', 'core.hooksPath').catch(() => '')
+    if (atual.trim() === '.githooks') return
+    try {
+      await git('config', '--local', 'core.hooksPath', '.githooks')
+      etapa('hook de pre-commit ativado')
+      return
+    } catch (err) {
+      // outra worktree subindo agora pode estar com o .git/config travado
+      if (tentativa === 10) throw err
+      await inst.esperar(100 + crypto.randomInt(200))
+    }
+  }
 }
 
 /** O Postgres responde pelo host? O healthcheck só prova que ele responde dentro do container. */
@@ -250,6 +271,8 @@ async function subir() {
   }
 
   try {
+    await instalar(raiz)
+    await ativarHook()
     await instalar(pastaApi)
     await instalar(pastaWeb)
 

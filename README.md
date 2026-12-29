@@ -20,7 +20,7 @@ Na raiz do projeto:
 npm run up
 ```
 
-O comando instala as dependências, sobe o banco, aplica as migrations e a seed e inicia a API, o front e o worker. No fim, ele informa os endereços, o banco, a pasta de anexos e a dos logs. Abra o endereço do front.
+O comando instala as dependências, ativa o hook de pre-commit, sobe o banco, aplica as migrations e a seed e inicia a API, o front e o worker. No fim, ele informa os endereços, o banco, a pasta de anexos e a dos logs. Abra o endereço do front.
 
 Pode rodar de novo quando quiser: ele reinicia os processos desta cópia e mantém os dados. Faça isso depois de mudar a API ou o worker; o front se atualiza sozinho.
 
@@ -79,6 +79,47 @@ cd blackbox && npm ci && API_URL=<API> npm test
 ```bash
 npm run test:ambiente
 ```
+
+## Gates
+
+```bash
+npm run gates                  # todas as regras
+npm run gates -- tipos lint    # só algumas: tipos, lint, testes, camadas, uso
+```
+
+O comando roda todas as verificações, mesmo que alguma falhe, e termina com uma linha por violação: a regra e o arquivo. Precisa das dependências que o `npm run up` instala.
+
+| Regra | O que barra | Ferramenta |
+|---|---|---|
+| G1 | Erro de tipo em `api/` e `web/` | TypeScript |
+| G2 | Erro ou aviso de lint, variável ou import sem uso, `any`, comentário de supressão | ESLint |
+| G3 | Teste unitário da API falhando | Vitest |
+| G4 | `api/src/http/` importando `@prisma/client` ou `repositories/` | dependency-cruiser |
+| G5 | `process.env` e `import.meta.env` fora de `src/config/` | ESLint |
+| G6 | `api/src/services/` importando Express, multer ou `http/`, mesmo só o tipo | dependency-cruiser e ESLint |
+| G7 | `openai` fora de `api/src/integrations/` | dependency-cruiser |
+| G8 | `web/` importando arquivos de `api/`, mesmo só o tipo | dependency-cruiser |
+| G9 | Import circular | dependency-cruiser |
+| G10 | Arquivo, export ou dependência sem uso | knip |
+| G11 | Endereço, porta ou pasta `/tmp` fixa em `api/src/` e `web/src/`, fora de `config/` | ESLint |
+| G12 | Prisma usado em `api/src/` fora de `repositories/` | dependency-cruiser |
+
+As duas últimas são regras próprias:
+
+- **G11**: endereço fixo impedia duas cópias de rodar juntas. O front tinha a URL da API escrita em três lugares; bastava esquecer um para uma cópia falar com a API da outra.
+- **G12**: o worker abria a própria conexão e repetia consultas do repository. A G4 só cobre as rotas; esta cobre o worker, os services e o que vier depois.
+
+Para ver cada uma barrar, aplique o exemplo, rode os gates e desfaça:
+
+```bash
+git apply scripts/exemplos-gates/G11.patch   # ou G12.patch
+npm run gates
+git apply -R scripts/exemplos-gates/G11.patch
+```
+
+O hook em `.githooks/pre-commit` roda tipo e lint antes de cada commit e o bloqueia se falharem. Ele verifica os arquivos como estão no disco, não só o que foi para o stage.
+
+Limites conhecidos: a G4 não vê um repository repassado por outro módulo, por isso `api/src/composition.ts` só deve exportar services. A G10 não acusa um tipo exportado que faz parte da assinatura de uma função em uso.
 
 ## Problemas comuns
 

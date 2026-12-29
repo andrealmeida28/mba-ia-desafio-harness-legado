@@ -1,0 +1,8 @@
+--- /dev/null
++++ b/api/src/jobs/exemplo-g12.ts
+@@ -0,0 +1,5 @@
++import { PrismaClient } from '@prisma/client'
++
++export function contarChamados() {
++  return new PrismaClient().ticket.count()
++}
